@@ -61,6 +61,7 @@ button:focus-visible,.chip:focus-visible,tr[tabindex]:focus-visible,a:focus-visi
 @media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0}
 .panel p{margin:2px 0 8px;color:var(--muted);font-size:12px}
+.beatpick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px}.beatpick button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;padding:4px 12px;font-size:16px;cursor:pointer}.beatpick input{width:76px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;padding:5px 8px;font-size:14px}.beatpick label{font-size:13px;color:var(--muted)}
 canvas{width:100%;display:block}canvas.zoomable{cursor:zoom-in}
 .zi{cursor:zoom-in;display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
 .tablewrap{overflow:auto;max-height:360px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
@@ -285,7 +286,8 @@ function drawSparks(){
 
 /* ============ Task 1: patient view ============ */
 function patientView(){
-  var d=S.cur,B=d.beats,us=B.filter(function(b){return b[11]===1}),pep=us.map(function(b){return b[8]}),hr=us.map(function(b){return b[4]}).filter(function(x){return x!=null}),rb=us.map(function(b){return b[6]});
+  var d=S.cur,B=d.beats;if(S.sel<0){var f0=B.findIndex(function(b){return b[11]===1});S.sel=f0<0?0:f0}
+  var us=B.filter(function(b){return b[11]===1}),pep=us.map(function(b){return b[8]}),hr=us.map(function(b){return b[4]}).filter(function(x){return x!=null}),rb=us.map(function(b){return b[6]});
   var gap=us.filter(function(b){return b[9]!=null}).map(function(b){return Math.abs(b[8]-b[9])});
   var h='<button class="back" onclick="location.hash=\'\'">← All patients</button> <h2 style="display:inline">'+esc(d.patient)+'</h2> <span class="pill'+(d.dataset==="Guardian"?" g":"")+'">'+d.dataset+' · '+d.fs+' Hz</span>';
   h+='<div class="cards"><div class="card"><div class="k">Beats</div><div class="v">'+B.length+'</div><div class="s">'+(B.length-us.length)+' flagged</div></div>'
@@ -293,14 +295,19 @@ function patientView(){
    +'<div class="card"><div class="k">RB</div><div class="v">'+fmt(mean(rb))+' ms</div><div class="s">± '+fmt(sd(rb))+'</div></div>'
    +'<div class="card"><div class="k">Heart rate</div><div class="v">'+fmt(mean(hr))+'</div><div class="s">bpm</div></div>'
    +'<div class="card"><div class="k">Rater gap</div><div class="v">'+fmt(mean(gap),1)+' ms</div><div class="s">PEP, rater 1 vs 2</div></div></div>';
+  h+='<div class="panel" style="margin-bottom:12px"><h3>Single beat · ECG and ICG with Q, B and PEP</h3><div class="beatpick"><button id="bprev" aria-label="Previous beat">‹</button><label>Beat <input id="bnum" type="number" min="1" max="'+B.length+'" value="'+(S.sel+1)+'"> of '+B.length+'</label><button id="bnext" aria-label="Next beat">›</button></div><p id="bnote"></p><canvas id="cbeat" class="zoomable" role="img" aria-label="ECG and ICG of the selected beat with Q, B, C and PEP marked" height="330"></canvas></div>';
   h+='<div class="chips" id="chips" role="group" aria-label="Phases">'+d.phases.map(function(p,i){return '<button class="chip" aria-pressed="true" data-ph="'+i+'"><i style="background:var('+PH_COL[i%5]+')"></i>'+esc(p)+' '+B.filter(function(b){return b[1]===i}).length+'</button>'}).join("")+'</div>';
   h+='<div class="grid2"><div class="panel"><h3>ICG · every beat</h3><p id="wfnote"></p><canvas id="cwf" class="zoomable" height="280"></canvas></div><div class="panel"><h3>PEP histogram</h3><p>Usable beats</p><canvas id="chist" class="zoomable" height="280"></canvas></div></div>';
   h+='<div class="grid2"><div class="panel"><h3>ECG · every beat</h3><p id="ecgnote"></p><canvas id="cecg" class="zoomable" height="240"></canvas></div><div class="panel"><h3>Recording · 10 s</h3><p>Click to enlarge</p><img class="zi" alt="Continuous ECG and ICG of '+esc(d.id)+' with annotation marks" data-asset="task2/thumbs/strip_'+d.id+'.png" data-full="task2/strips/'+d.id+'.png" data-title="'+esc(d.patient)+' · ECG and ICG with annotations" data-cap="R-peak, Q onset, B point (rater 1 filled, rater 2 hollow), C point"></div></div>';
-  h+='<div class="panel" style="margin-bottom:12px"><h3>PEP per beat</h3><p>Filled = session 1, hollow = session 2 · click a dot to pick the beat</p><canvas id="cpep" class="zoomable" height="220"></canvas></div>';
-  h+='<div class="tablewrap"><table><thead><tr><th>Beat</th><th class="l">Phase</th><th class="l">Session</th><th>R time (s)</th><th>RR</th><th>HR</th><th>Q</th><th>B rater 1</th><th>B rater 2</th><th>PEP rater 1</th><th>PEP rater 2</th><th>C</th><th class="l"></th></tr></thead><tbody id="tb"></tbody></table></div>';
+  h+='<div class="panel" style="margin-bottom:12px"><h3>PEP per beat</h3><p>Filled = session 1, hollow = session 2 · click a dot to see the ECG, ICG, Q, B and PEP of that beat</p><canvas id="cpep" class="zoomable" height="220"></canvas></div>';
+  h+='<p style="margin:0 0 6px;color:var(--muted);font-size:12px">Click any row to see that beat\'s ECG, ICG, Q, B and PEP in one plot.</p><div class="tablewrap"><table><thead><tr><th>Beat</th><th class="l">Phase</th><th class="l">Session</th><th>R time (s)</th><th>RR</th><th>HR</th><th>Q</th><th>B rater 1</th><th>B rater 2</th><th>PEP rater 1</th><th>PEP rater 2</th><th>C</th><th class="l"></th></tr></thead><tbody id="tb" title="Click a row to plot that beat"></tbody></table></div>';
   $("main").innerHTML=h;hydrate($("main"));
   $("chips").addEventListener("click",function(e){var b=e.target.closest(".chip");if(!b)return;var i=+b.dataset.ph;S.hidden[i]=!S.hidden[i];b.setAttribute("aria-pressed",String(!S.hidden[i]));redraw();fillTable()});
   fillTable();redraw();
+  var bgo=function(i){i=Math.max(0,Math.min(B.length-1,i));selectBeat(i,true)};
+  $("bnum").addEventListener("change",function(){var v=parseInt(this.value,10);if(v>=1)bgo(v-1);else $("bnum").value=S.sel+1});
+  $("bprev").addEventListener("click",function(){bgo(S.sel-1)});$("bnext").addEventListener("click",function(){bgo(S.sel+1)});
+  $("cbeat").addEventListener("click",function(){enlarge(drawBeat,d.patient+" · beat "+(S.sel+1)+" · ECG and ICG","Q, B and C are the rater-1 annotations; PEP = B − Q")});
   $("cwf").addEventListener("click",function(){enlarge(drawWave,d.patient+" · ICG, every beat aligned at the R-peak","Thick line = average of the usable beats shown")});
   $("cecg").addEventListener("click",function(){enlarge(drawEcg,d.patient+" · ECG, every beat aligned at the R-peak","Thick line = average of the usable beats shown")});
   $("chist").addEventListener("click",function(){enlarge(drawHist,d.patient+" · PEP histogram","PEP = B − Q, rater 1")});
@@ -309,10 +316,11 @@ function patientView(){
 function fillTable(){
   var d=S.cur,h="";d.beats.forEach(function(b,i){if(S.hidden[b[1]])return;
     h+='<tr tabindex="0" data-i="'+i+'" class="'+(b[11]?"":"bad")+(i===S.sel?" sel":"")+'"><td>'+b[0]+'</td><td class="l">'+esc(d.phases[b[1]])+'</td><td class="l">'+esc(d.sessions[b[12]]||"–")+'</td><td>'+fmt(b[2],1)+'</td><td>'+fmt(b[3])+'</td><td>'+fmt(b[4])+'</td><td>'+fmt(b[5])+'</td><td>'+fmt(b[6])+'</td><td>'+fmt(b[7])+'</td><td>'+fmt(b[8])+'</td><td>'+fmt(b[9])+'</td><td>'+fmt(b[10])+'</td><td class="l">'+(b[11]?"":'<span class="flag">flagged</span>')+'</td></tr>'});
-  $("tb").innerHTML=h;$("tb").onclick=function(e){var r=e.target.closest("tr");if(r)selectBeat(+r.dataset.i,false)};$("tb").onkeydown=function(e){if(e.key==="Enter"){var r=e.target.closest("tr");if(r)selectBeat(+r.dataset.i,false)}};
+  $("tb").innerHTML=h;$("tb").onclick=function(e){var r=e.target.closest("tr");if(r){selectBeat(+r.dataset.i,false);showBeat()}};$("tb").onkeydown=function(e){if(e.key==="Enter"){var r=e.target.closest("tr");if(r){selectBeat(+r.dataset.i,false);showBeat()}}};
 }
+function showBeat(){var e=$("cbeat");if(e)e.closest(".panel").scrollIntoView({behavior:"smooth",block:"start"})}
 function selectBeat(i,scroll){S.sel=i;[].forEach.call($("tb").querySelectorAll("tr"),function(r){r.classList.toggle("sel",+r.dataset.i===i)});if(scroll){var r=$("tb").querySelector('tr[data-i="'+i+'"]');if(r)r.scrollIntoView({block:"nearest"})}redraw()}
-function redraw(){if(S.labOn&&window.LabApp){LabApp.redraw();return}if(S.sumOn){drawSumCharts();return}if(S.viz){vizRedraw();return}if(S.cur&&$("cwf")){drawWave($("cwf"),280);drawEcg($("cecg"),240);drawHist($("chist"),280);drawPep($("cpep"),220)}else drawSparks()}
+function redraw(){if(S.labOn&&window.LabApp){LabApp.redraw();return}if(S.sumOn){drawSumCharts();return}if(S.viz){vizRedraw();return}if(S.cur&&$("cwf")){drawBeat($("cbeat"),330);drawWave($("cwf"),280);drawEcg($("cecg"),240);drawHist($("chist"),280);drawPep($("cpep"),220)}else drawSparks()}
 
 /* ---------- charts (K = scale factor, larger when enlarged) ---------- */
 function setup(c,h,w){var dpr=window.devicePixelRatio||1;w=w||c.clientWidth||(c.parentElement?c.parentElement.clientWidth-24:0)||600;c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);if(!c.isConnected||!c.clientWidth)c.style.width=w+"px";c.style.height=h+"px";var g=c.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);return {g:g,w:w,h:h}}
@@ -345,6 +353,30 @@ function drawWave(c,h,w){
   var note=c.id==="cwf"||!c.id;
   if(S.sel>=0&&d.beats[S.sel]){var b=d.beats[S.sel];marks(g,d,"wf",fx,fy,[[b[5],"Q"],[0,"R"],[b[6],"B"],[b[7],"B2"],[b[10],"C"]]);if($("wfnote")&&c.id==="cwf")$("wfnote").textContent="Beat "+b[0]+" · Q "+fmt(b[5])+", B "+fmt(b[6])+", PEP "+fmt(b[8])+" ms"+(b[11]?"":" · flagged")}
   else if($("wfnote")&&c.id==="cwf")$("wfnote").textContent=idx.length+" beats · thick line = mean · pick a row to highlight one";
+}
+function drawBeat(c,h,w){
+  var d=S.cur;if(!c||!d||S.sel<0||!d.beats[S.sel])return;var b=d.beats[S.sel],o=setup(c,h,w),g=o.g,mut=css("--muted"),line=css("--line"),fg=css("--fg"),cE=css("--p0"),cI=css("--p1"),T=d.t_ms;
+  var x0=48*K,x1=o.w-50*K,y0=o.h-40*K,y1=16,ecg=d.ecg?d.ecg[S.sel].map(function(v){return v/1000}):null,icg=d.wf[S.sel].map(function(v){return v/1000});
+  var rng=function(a){var lo=Math.min.apply(null,a),hi=Math.max.apply(null,a),p=(hi-lo)*0.08;return [lo-p-0.34*(hi-lo+2*p),hi+p]};
+  var ri=rng(icg),re=ecg?rng(ecg):[0,1],xa=T[0],xb=T[T.length-1];
+  var fx=function(t){return x0+(t-xa)/(xb-xa)*(x1-x0)},fi=function(v){return y0-(v-ri[0])/(ri[1]-ri[0])*(y0-y1)},fe=function(v){return y0-(v-re[0])/(re[1]-re[0])*(y0-y1)};
+  g.strokeStyle=line;g.fillStyle=mut;g.font=(11*K)+"px "+css("--font-body");g.lineWidth=1;g.textAlign="center";
+  [-100,0,100,200,300,400,500,600].forEach(function(t){if(t>xb)return;var x=fx(t);g.beginPath();g.moveTo(x,y0);g.lineTo(x,y1);g.stroke();g.fillText(t,x,y0+14*K)});
+  g.fillText("time after R-peak (ms)",(x0+x1)/2,y0+31*K);
+  var tk=function(lo,hi,fy,x,al,col){g.fillStyle=col;g.textAlign=al;var st=(hi-lo)/5,sg=Math.pow(10,Math.floor(Math.log10(st))),stp=Math.max(sg,Math.round(st/sg)*sg);for(var v=Math.ceil(lo/stp)*stp;v<=hi;v+=stp){var y=fy(v);if(y<y1||y>y0)continue;g.fillText(Math.round(v*100)/100,x,y+4*K)}};
+  if(ecg)tk(re[0],re[1],fe,x0-6*K,"right",cE);tk(ri[0],ri[1],fi,x1+6*K,"left",cI);
+  g.save();g.translate(11*K,(y0+y1)/2);g.rotate(-Math.PI/2);g.textAlign="center";g.fillStyle=cE;g.fillText("ECG (a.u.)",0,0);g.restore();g.save();g.translate(o.w-9*K,(y0+y1)/2);g.rotate(Math.PI/2);g.textAlign="center";g.fillStyle=cI;g.fillText("ICG, dZ/dt",0,0);g.restore();
+  var tr=function(a,fy,col){g.strokeStyle=col;g.lineWidth=2*K;g.lineJoin="round";g.beginPath();a.forEach(function(v,j){var x=fx(T[j]),y=fy(v);j?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()};
+  if(ecg)tr(ecg,fe,cE);tr(icg,fi,cI);
+  g.strokeStyle=mut;g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(fx(0),y0);g.lineTo(fx(0),y1);g.stroke();g.setLineDash([]);g.fillStyle=fg;g.textAlign="left";g.font="bold "+(12*K)+"px "+css("--font-body");g.fillText("R",fx(0)+4,y1+11*K);
+  var at=function(a,t){var f=(t-xa)/5,i=Math.floor(f),r=f-i;if(i<0||i>=a.length-1)return null;return a[i]*(1-r)+a[i+1]*r};
+  var dot=function(t,a,fy,col,lab,dx,dy,al,sh,tc){if(t==null||!a)return;var v=at(a,t);if(v==null)return;var x=fx(t),y=fy(v);g.fillStyle=col;g.beginPath();if(sh==="t"){g.moveTo(x,y-6*K);g.lineTo(x-6*K,y+5*K);g.lineTo(x+6*K,y+5*K);g.closePath()}else g.arc(x,y,5.5*K,0,7);g.fill();g.fillStyle=tc||col;g.textAlign=al;g.font="bold "+(12*K)+"px "+css("--font-body");g.fillText(lab,x+dx*K,y+dy*K)};
+  dot(b[5],ecg,fe,css("--p2"),"Q "+fmt(b[5])+" ms",-8,-10,"right");dot(b[6],icg,fi,css("--p3"),"B "+fmt(b[6])+" ms",10,46,"left",null,fg);dot(b[10],icg,fi,css("--p4"),"C "+fmt(b[10])+" ms",10,4,"left","t");
+  if(b[5]!=null&&b[6]!=null){var ya=y0-16*K,xq=fx(b[5]),xB=fx(b[6]);g.strokeStyle=fg;g.fillStyle=fg;g.lineWidth=1.6*K;g.beginPath();g.moveTo(xq,ya);g.lineTo(xB,ya);g.stroke();
+    var ah=function(x,s){g.beginPath();g.moveTo(x,ya);g.lineTo(x+s*7*K,ya-4*K);g.lineTo(x+s*7*K,ya+4*K);g.closePath();g.fill()};ah(xq,1);ah(xB,-1);
+    g.beginPath();g.moveTo(xq,ya-5*K);g.lineTo(xq,ya+5*K);g.moveTo(xB,ya-5*K);g.lineTo(xB,ya+5*K);g.stroke();
+    g.textAlign="center";g.font="bold "+(13*K)+"px "+css("--font-body");g.fillText("PEP = B − Q = "+fmt(b[8])+" ms",(xq+xB)/2,ya-9*K)}
+  if(c.id==="cbeat"){$("bnum").value=S.sel+1;$("bnote").textContent="Beat "+(S.sel+1)+" of "+d.beats.length+" (id "+b[0]+") · "+d.phases[b[1]]+" · Q "+fmt(b[5])+", B "+fmt(b[6])+", C "+fmt(b[10])+" ms · PEP "+fmt(b[8])+" ms"+(b[11]?"":" · flagged beat")+" · click the plot to enlarge"}
 }
 function drawEcg(c,h,w){
   var d=S.cur;if(!d.ecg)return;var o=setup(c,h,w),g=o.g,mut=css("--muted"),line=css("--line"),x0=44*K,x1=o.w-10,y0=o.h-38*K,y1=10,T=d.t_ms,idx=usable(),all=[];
@@ -380,7 +412,7 @@ function drawPep(c,h,w){
 function pickScatter(e){
   if(!PEPGEO)return false;var r=e.target.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,best=null,bd=1e9;
   PEPGEO.pts.forEach(function(p){var dx=PEPGEO.fx(p.t)-x,dy=PEPGEO.fy(p.y)-y,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best=p}});
-  if(best&&bd<400){selectBeat(best.i,true);return true}return false;
+  if(best&&bd<400){selectBeat(best.i,false);showBeat();return true}return false;
 }
 
 /* ============ Task 2 ============ */
