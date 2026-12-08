@@ -67,6 +67,7 @@ pipeline/       numbered analysis steps (01 ... 29) and shared helpers (common.p
 evidence/       proof the results are real: training logs, per-fold settings, every beat's prediction, screenshots
 dataset_beats/  all beats of all patients (CSV + waveform files)
 dataset_task2/  ECG + ICG + B/PEP/C per beat in the input format of feat_vec_465.m, plus the 465-feature matrix
+dataset_ml/     ML-ready: all 39 patients, every usable beat in one aligned file (ECG, ICG, 465 features, labels, subject-wise folds)
 deploy_task1/   viewer data used to build the website
 figures/        EDA, per-patient, dataset and result figures
 reports/        written reports
@@ -99,6 +100,7 @@ run_pipeline.sh end-to-end runner
 | 27 | `27_reproduce_headline.py` | Retrain the headline AdaBoost models from scratch and compare with the stored predictions |
 | 28 | `28_audit.py` | Recompute every reported MAE from the raw predictions; check the quoted figures of Abel's paper |
 | 29 | `29_evidence.py` | Build `evidence/` and the data of the Final Results tab |
+| 30 | `30_ml_dataset.py` | Build `dataset_ml/`: one aligned, ML-ready file with all patients and beats |
 
 ## Evidence
 Everything reported here can be checked:
