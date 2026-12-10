@@ -7,7 +7,7 @@ HOW THE LOGIN WORKS (GitHub Pages is a static host: there is no server to check 
   * The password itself is never stored anywhere in the site or the repository.
 LIMITS (be honest in the README): this protects the website's content from casual visitors; it is not server-side security. Anyone can download the ciphertext and try
   passwords offline (a long random password makes that impractical).  The same data/figures also exist unencrypted in other folders of the public repository.
-Usage:  python 21_build_secure_site.py [--id advisor] [--password '...']   (no --password = generate a strong one and save it to private/credentials.txt, which is git-ignored)"""
+Usage:  python 21_build_secure_site.py [--id advisor] [--password '...']   (no --password = reuse the one saved in private/credentials.txt, or generate a strong one if none; --new-password rotates it; the file is git-ignored)"""
 import argparse, base64, hashlib, hmac, io, json, secrets, shutil
 from pathlib import Path
 from cryptography.hazmat.primitives import hashes
@@ -18,10 +18,15 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]; OUT = ROOT / "site_secure"; SRC = ROOT / "site_src" / "index.html"
 DATA = ROOT / "deploy_task1" / "data"; FIG = ROOT / "figures" / "task2"; ITER = 600_000
 b64 = lambda b: base64.b64encode(b).decode()
-ap = argparse.ArgumentParser(); ap.add_argument("--id", default="advisor"); ap.add_argument("--password", default=None); ap.add_argument("--out", default=str(OUT)); ap.add_argument("--key-file", default=str(ROOT / "private" / "site_key.bin")); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--id", default="advisor"); ap.add_argument("--password", default=None); ap.add_argument("--new-password", action="store_true", help="rotate: generate a new random password"); ap.add_argument("--out", default=str(OUT)); ap.add_argument("--key-file", default=str(ROOT / "private" / "site_key.bin")); a = ap.parse_args()
 OUT = Path(a.out); KEYFILE = Path(a.key_file)
 login = a.id.strip().lower()
-if a.password is None:
+CRED = ROOT / "private" / "credentials.txt"; saved = None
+if CRED.exists() and not a.new_password and a.password is None:        # keep ONE fixed password: reuse the saved one (same login id); rotate only with --new-password
+    kv = dict(l.split(" : ", 1) for l in CRED.read_text().splitlines() if " : " in l)
+    if kv.get("login id", "").strip() == login: saved = kv.get("password", "").strip() or None
+if saved: pw = saved
+elif a.password is None:
     alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; pw = "-".join("".join(secrets.choice(alpha) for _ in range(4)) for _ in range(4))
     (ROOT / "private").mkdir(exist_ok=True); (ROOT / "private" / "credentials.txt").write_text(f"login id : {login}\npassword : {pw}\n")
 else: pw = a.password
@@ -53,4 +58,4 @@ kek = PBKDF2HMAC(hashes.SHA256(), 32, salt, ITER).derive(f"{login}\n{pw}".encode
 (OUT / "vault.json").write_text(json.dumps(dict(v=2, iter=ITER, salt=b64(salt), iv=b64(iv), ct=b64(AESGCM(kek).encrypt(iv, K, None)), kid=kid, bid=bid)))
 shutil.copy(SRC, OUT / "index.html"); (OUT / ".nojekyll").write_text("")
 for extra in sorted(list(SRC.parent.glob("*.js")) + list(SRC.parent.glob("*.py"))): shutil.copy(extra, OUT / extra.name)      # lab.js, lab_*.py (public code, loaded on demand)
-print(f"encrypted {n} files -> {OUT}; key id {kid}; login id '{login}'" + ("; password saved in private/credentials.txt" if a.password is None else ""))
+print(f"encrypted {n} files -> {OUT}; key id {kid}; login id '{login}'" + ("; password reused from private/credentials.txt" if saved else "; password saved in private/credentials.txt" if a.password is None else ""))
